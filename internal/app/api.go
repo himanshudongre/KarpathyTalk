@@ -142,6 +142,89 @@ func (app *App) handleAPIUser(w http.ResponseWriter, r *http.Request) {
 	app.writeJSON(w, http.StatusOK, app.apiUser(profile))
 }
 
+type apiUserListResponse struct {
+	Users   []apiUserRef `json:"users"`
+	HasMore bool         `json:"has_more"`
+}
+
+func (app *App) handleAPIUserFollowing(w http.ResponseWriter, r *http.Request) {
+	profile, err := app.GetUserByUsername(r.PathValue("username"))
+	if err != nil {
+		app.writeJSONError(w, http.StatusNotFound, "User not found.")
+		return
+	}
+
+	limit, ok := clampPostsQueryLimit(r.URL.Query().Get("limit"), 100)
+	if !ok {
+		app.writeJSONError(w, http.StatusBadRequest, "Invalid limit.")
+		return
+	}
+	offset := 0
+	if v := r.URL.Query().Get("offset"); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err == nil && parsed >= 0 {
+			offset = parsed
+		}
+	}
+
+	users, err := app.GetFollowing(profile.ID, limit+1, offset)
+	if err != nil {
+		app.writeJSONError(w, http.StatusInternalServerError, "Failed to load following.")
+		return
+	}
+
+	hasMore := len(users) > limit
+	if hasMore {
+		users = users[:limit]
+	}
+
+	refs := make([]apiUserRef, 0, len(users))
+	for _, u := range users {
+		refs = append(refs, app.apiUserRef(u))
+	}
+
+	app.writeJSON(w, http.StatusOK, apiUserListResponse{Users: refs, HasMore: hasMore})
+}
+
+func (app *App) handleAPIUserFollowers(w http.ResponseWriter, r *http.Request) {
+	profile, err := app.GetUserByUsername(r.PathValue("username"))
+	if err != nil {
+		app.writeJSONError(w, http.StatusNotFound, "User not found.")
+		return
+	}
+
+	limit, ok := clampPostsQueryLimit(r.URL.Query().Get("limit"), 100)
+	if !ok {
+		app.writeJSONError(w, http.StatusBadRequest, "Invalid limit.")
+		return
+	}
+	offset := 0
+	if v := r.URL.Query().Get("offset"); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err == nil && parsed >= 0 {
+			offset = parsed
+		}
+	}
+
+	users, err := app.GetFollowers(profile.ID, limit+1, offset)
+	if err != nil {
+		app.writeJSONError(w, http.StatusInternalServerError, "Failed to load followers.")
+		return
+	}
+
+	hasMore := len(users) > limit
+	if hasMore {
+		users = users[:limit]
+	}
+
+	refs := make([]apiUserRef, 0, len(users))
+	for _, u := range users {
+		refs = append(refs, app.apiUserRef(u))
+	}
+
+	app.writeJSON(w, http.StatusOK, apiUserListResponse{Users: refs, HasMore: hasMore})
+}
+
 func (app *App) handleAPIUserPosts(w http.ResponseWriter, r *http.Request) {
 	app.handleAPIUserPostList(w, r, false)
 }

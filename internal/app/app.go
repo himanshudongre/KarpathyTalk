@@ -48,6 +48,8 @@ func (app *App) Handler() http.Handler {
 	mux.HandleFunc("GET /user/{username}/md", app.handleUserMarkdown)
 	mux.HandleFunc("GET /api/posts", app.handleAPIPosts)
 	mux.HandleFunc("GET /api/users/{username}", app.handleAPIUser)
+	mux.HandleFunc("GET /api/users/{username}/following", app.handleAPIUserFollowing)
+	mux.HandleFunc("GET /api/users/{username}/followers", app.handleAPIUserFollowers)
 	mux.HandleFunc("GET /api/posts/{id}", app.handleAPIPost)
 
 	// Posts

@@ -1265,6 +1265,62 @@ func (app *App) ToggleFollow(followerID, followingID int64) (following bool, err
 	return true, err
 }
 
+func (app *App) GetFollowing(userID int64, limit int, offset int) ([]*User, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := app.DB.Query(`
+		SELECT u.id, u.github_id, u.username, u.display_name, u.avatar_url, u.bio, u.created_at
+		FROM follows f
+		JOIN users u ON f.following_id = u.id
+		WHERE f.follower_id = ?
+		ORDER BY f.created_at DESC
+		LIMIT ? OFFSET ?
+	`, userID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []*User
+	for rows.Next() {
+		u := &User{}
+		if err := rows.Scan(&u.ID, &u.GitHubID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Bio, &u.CreatedAt); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+func (app *App) GetFollowers(userID int64, limit int, offset int) ([]*User, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	rows, err := app.DB.Query(`
+		SELECT u.id, u.github_id, u.username, u.display_name, u.avatar_url, u.bio, u.created_at
+		FROM follows f
+		JOIN users u ON f.follower_id = u.id
+		WHERE f.following_id = ?
+		ORDER BY f.created_at DESC
+		LIMIT ? OFFSET ?
+	`, userID, limit, offset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []*User
+	for rows.Next() {
+		u := &User{}
+		if err := rows.Scan(&u.ID, &u.GitHubID, &u.Username, &u.DisplayName, &u.AvatarURL, &u.Bio, &u.CreatedAt); err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
 func (app *App) IsFollowing(followerID, followingID int64) bool {
 	var count int
 	app.DB.QueryRow(`SELECT COUNT(*) FROM follows WHERE follower_id = ? AND following_id = ?`,
