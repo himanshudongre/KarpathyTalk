@@ -276,6 +276,53 @@ func (app *App) handleAPIUserPostList(w http.ResponseWriter, r *http.Request, re
 	app.writeJSON(w, http.StatusOK, resp)
 }
 
+func (app *App) handleAPISearch(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" {
+		app.writeJSONError(w, http.StatusBadRequest, "Missing search query parameter 'q'.")
+		return
+	}
+	if len(query) > 200 {
+		query = query[:200]
+	}
+
+	beforeID, ok := parseBeforeID(r)
+	if !ok {
+		app.writeJSONError(w, http.StatusBadRequest, "Invalid before cursor.")
+		return
+	}
+	limit, ok := clampPostsQueryLimit(r.URL.Query().Get("limit"), postsPerPage)
+	if !ok {
+		app.writeJSONError(w, http.StatusBadRequest, "Invalid limit.")
+		return
+	}
+
+	posts, err := app.SearchPosts(query, limit+1, beforeID)
+	if err != nil {
+		app.writeJSON(w, http.StatusOK, apiPostsQueryResponse{Posts: []apiPost{}})
+		return
+	}
+	if err := app.HydratePosts(posts, 0); err != nil {
+		app.writeJSONError(w, http.StatusInternalServerError, "Failed to hydrate posts.")
+		return
+	}
+
+	hasMore := len(posts) > limit
+	if hasMore {
+		posts = posts[:limit]
+	}
+
+	resp := apiPostsQueryResponse{
+		Posts:   app.apiPosts(posts),
+		HasMore: hasMore,
+	}
+	if hasMore && len(posts) > 0 {
+		resp.NextCursor = posts[len(posts)-1].ID
+	}
+
+	app.writeJSON(w, http.StatusOK, resp)
+}
+
 func (app *App) handleAPIPost(w http.ResponseWriter, r *http.Request) {
 	post, err := app.loadAPIPost(r.PathValue("id"))
 	if err != nil {

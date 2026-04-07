@@ -853,6 +853,65 @@ func (app *App) handlePostRaw(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(post.Content))
 }
 
+// --- Search ---
+
+func (app *App) handleSearch(w http.ResponseWriter, r *http.Request) {
+	user := GetCurrentUser(r)
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+
+	data := &PageData{
+		CurrentUser: user,
+		Title:       "Search",
+		SearchQuery: query,
+	}
+
+	if query == "" {
+		app.render(w, "search.html", data)
+		return
+	}
+
+	if len(query) > 200 {
+		query = query[:200]
+	}
+
+	beforeID := int64(0)
+	if v := r.URL.Query().Get("before"); v != "" {
+		beforeID, _ = strconv.ParseInt(v, 10, 64)
+	}
+
+	posts, err := app.SearchPosts(query, postsPerPage+1, beforeID)
+	if err != nil {
+		// FTS query syntax error — show empty results rather than 500
+		app.render(w, "search.html", data)
+		return
+	}
+
+	hasMore := len(posts) > postsPerPage
+	if hasMore {
+		posts = posts[:postsPerPage]
+	}
+
+	var uid int64
+	if user != nil {
+		uid = user.ID
+	}
+	app.HydratePosts(posts, uid)
+
+	data.Posts = posts
+	data.HasMore = hasMore
+	if hasMore && len(posts) > 0 {
+		data.NextCursor = posts[len(posts)-1].ID
+		data.LoadMoreURL = fmt.Sprintf("/search?q=%s&before=%d", url.QueryEscape(query), data.NextCursor)
+	}
+
+	if r.Header.Get("HX-Request") == "true" && beforeID > 0 {
+		app.renderFragment(w, data)
+		return
+	}
+
+	app.render(w, "search.html", data)
+}
+
 // --- Markdown Preview ---
 
 func (app *App) handlePreview(w http.ResponseWriter, r *http.Request) {

@@ -98,4 +98,5 @@ type PageData struct {
 	DocsHTML     string
 	DocsMarkdown string
 	Activity     []*ActivityItem
+	SearchQuery  string
 }

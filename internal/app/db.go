@@ -41,6 +41,11 @@ func InitDB(path string) (*sql.DB, error) {
 		return nil, fmt.Errorf("exec schema: %w", err)
 	}
 
+	// Rebuild FTS index to backfill any posts that existed before FTS was added.
+	if _, err := db.Exec(`INSERT INTO posts_fts(posts_fts) VALUES ('rebuild')`); err != nil {
+		return nil, fmt.Errorf("rebuild search index: %w", err)
+	}
+
 	return db, nil
 }
 
@@ -1317,4 +1322,52 @@ func (app *App) CountRecentUploads(userID int64, since time.Time) (int, error) {
 	err := app.DB.QueryRow(`SELECT COUNT(*) FROM uploads WHERE user_id = ? AND created_at > ?`,
 		userID, since).Scan(&count)
 	return count, err
+}
+
+// --- Search ---
+
+// RebuildSearchIndex rebuilds the FTS index from all existing posts.
+func (app *App) RebuildSearchIndex() error {
+	_, err := app.DB.Exec(`INSERT INTO posts_fts(posts_fts) VALUES ('rebuild')`)
+	return err
+}
+
+// SearchPosts performs full-text search and returns matching posts.
+func (app *App) SearchPosts(query string, limit int, beforeID int64) ([]*Post, error) {
+	if limit <= 0 {
+		limit = postsPerPage
+	}
+
+	var rows *sql.Rows
+	var err error
+
+	if beforeID > 0 {
+		rows, err = app.DB.Query(`
+			SELECT p.id, p.author_id, p.content, p.content_html, p.parent_post_id, p.parent_post_revision_id,
+				   p.quote_of_id, p.quote_of_revision_id,
+				   p.created_at, p.edited_at, p.like_count, p.repost_count, p.comment_count,
+				   p.current_revision_id, p.revision_count
+			FROM posts_fts fts
+			JOIN posts p ON fts.rowid = p.id
+			WHERE posts_fts MATCH ? AND p.id < ?
+			ORDER BY p.created_at DESC, p.id DESC LIMIT ?
+		`, query, beforeID, limit)
+	} else {
+		rows, err = app.DB.Query(`
+			SELECT p.id, p.author_id, p.content, p.content_html, p.parent_post_id, p.parent_post_revision_id,
+				   p.quote_of_id, p.quote_of_revision_id,
+				   p.created_at, p.edited_at, p.like_count, p.repost_count, p.comment_count,
+				   p.current_revision_id, p.revision_count
+			FROM posts_fts fts
+			JOIN posts p ON fts.rowid = p.id
+			WHERE posts_fts MATCH ?
+			ORDER BY p.created_at DESC, p.id DESC LIMIT ?
+		`, query, limit)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return app.scanPosts(rows)
 }

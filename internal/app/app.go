@@ -42,6 +42,9 @@ func (app *App) Handler() http.Handler {
 	// Timeline
 	mux.HandleFunc("GET /", app.handleTimeline)
 
+	// Search
+	mux.HandleFunc("GET /search", app.handleSearch)
+
 	// Docs + read API
 	mux.HandleFunc("GET /docs", app.handleDocs)
 	mux.HandleFunc("GET /docs.md", app.handleDocsRaw)
@@ -49,6 +52,7 @@ func (app *App) Handler() http.Handler {
 	mux.HandleFunc("GET /api/posts", app.handleAPIPosts)
 	mux.HandleFunc("GET /api/users/{username}", app.handleAPIUser)
 	mux.HandleFunc("GET /api/posts/{id}", app.handleAPIPost)
+	mux.HandleFunc("GET /api/search", app.handleAPISearch)
 
 	// Posts
 	mux.HandleFunc("GET /compose", app.requireAuth(app.handleCompose))
