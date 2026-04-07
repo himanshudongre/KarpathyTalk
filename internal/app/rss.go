@@ -120,6 +120,74 @@ func (app *App) handleUserRSS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (app *App) handleFollowingRSS(w http.ResponseWriter, r *http.Request) {
+	user := GetCurrentUser(r)
+
+	posts, err := app.GetFollowingTimelinePosts(user.ID, userRSSLimit, 0)
+	if err != nil {
+		http.Error(w, "Failed to load feed.", http.StatusInternalServerError)
+		return
+	}
+	if err := app.HydratePosts(posts, 0); err != nil {
+		http.Error(w, "Failed to load feed.", http.StatusInternalServerError)
+		return
+	}
+
+	feedURL := app.absoluteURL("/following/feed.xml")
+	homeURL := app.absoluteURL("/?tab=following")
+
+	items := make([]rssItem, 0, len(posts))
+	var lastBuildDate time.Time
+	for _, post := range posts {
+		postURL := app.absoluteURL(fmt.Sprintf("/posts/%d", post.ID))
+		authorName := "unknown"
+		if post.Author != nil {
+			authorName = post.Author.Username
+		}
+		items = append(items, rssItem{
+			Title:       feedItemTitle(post.Content, authorName),
+			Link:        postURL,
+			GUID:        rssGUID{IsPermaLink: "true", Value: postURL},
+			PubDate:     post.CreatedAt.Format(time.RFC1123Z),
+			Description: rssCDATA{Value: post.ContentHTML},
+		})
+		if post.CreatedAt.After(lastBuildDate) {
+			lastBuildDate = post.CreatedAt
+		}
+	}
+
+	if lastBuildDate.IsZero() {
+		lastBuildDate = time.Now()
+	}
+
+	doc := rssDocument{
+		Version: "2.0",
+		AtomNS:  "http://www.w3.org/2005/Atom",
+		Channel: rssChannel{
+			Title:         fmt.Sprintf("@%s's Following Feed — KarpathyTalk", user.Username),
+			Link:          homeURL,
+			Description:   fmt.Sprintf("Posts from people @%s follows on KarpathyTalk", user.Username),
+			Language:      "en-us",
+			LastBuildDate: lastBuildDate.Format(time.RFC1123Z),
+			AtomLink: rssAtomLink{
+				Href: feedURL,
+				Rel:  "self",
+				Type: "application/rss+xml",
+			},
+			Items: items,
+		},
+	}
+
+	w.Header().Set("Content-Type", "application/rss+xml; charset=utf-8")
+	w.Write([]byte(xml.Header))
+	enc := xml.NewEncoder(w)
+	enc.Indent("", "  ")
+	if err := enc.Encode(doc); err != nil {
+		http.Error(w, "Failed to encode feed.", http.StatusInternalServerError)
+		return
+	}
+}
+
 func (app *App) absoluteURL(path string) string {
 	baseURL := strings.TrimRight(app.BaseURL, "/")
 	if baseURL == "" {

@@ -73,6 +73,9 @@ func (app *App) Handler() http.Handler {
 	mux.HandleFunc("POST /upload", app.requireAuth(app.handleUpload))
 	mux.HandleFunc("POST /preview", app.requireAuth(app.handlePreview))
 
+	// Following feed
+	mux.HandleFunc("GET /following/feed.xml", app.requireAuth(app.handleFollowingRSS))
+
 	// Profile + follow
 	mux.HandleFunc("GET /user/{username}/feed.xml", app.handleUserRSS)
 	mux.HandleFunc("GET /user/{username}", app.handleProfile)
