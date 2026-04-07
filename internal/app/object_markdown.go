@@ -159,6 +159,76 @@ func (app *App) renderUserMarkdown(user *User) string {
 	return b.String()
 }
 
+func (app *App) handlePostThreadMarkdown(w http.ResponseWriter, r *http.Request) {
+	post, err := app.loadMarkdownPost(r.PathValue("id"), "")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	replies, err := app.GetReplies(post.ID)
+	if err != nil {
+		http.Error(w, "Failed to load thread.", http.StatusInternalServerError)
+		return
+	}
+	if err := app.HydratePosts(replies, 0); err != nil {
+		http.Error(w, "Failed to load thread.", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	w.Write([]byte(app.renderThreadMarkdown(post, replies)))
+}
+
+func (app *App) renderThreadMarkdown(post *Post, replies []*Post) string {
+	var b strings.Builder
+	writeFrontmatterStart(&b)
+	writeFrontmatterString(&b, "kind", "thread")
+	writeFrontmatterInt(&b, "post_id", post.ID)
+	writeFrontmatterString(&b, "url", app.absoluteURL(fmt.Sprintf("/posts/%d", post.ID)))
+	if post.Author != nil {
+		writeFrontmatterString(&b, "author_username", post.Author.Username)
+		writeFrontmatterString(&b, "author_display_name", post.Author.DisplayName)
+	}
+	writeFrontmatterTime(&b, "created_at", post.CreatedAt)
+	writeFrontmatterInt(&b, "reply_count", int64(len(replies)))
+	writeFrontmatterEnd(&b)
+
+	// Original post
+	if post.Author != nil {
+		b.WriteString("## @")
+		b.WriteString(post.Author.Username)
+		b.WriteString("\n\n")
+	}
+	b.WriteString(app.apiMarkdown(post.Content))
+	if !strings.HasSuffix(post.Content, "\n") {
+		b.WriteByte('\n')
+	}
+
+	// Replies
+	for _, reply := range replies {
+		b.WriteString("\n---\n\n")
+		if reply.Author != nil {
+			b.WriteString("### @")
+			b.WriteString(reply.Author.Username)
+			if reply.Depth > 0 {
+				if reply.ParentPost != nil && reply.ParentPost.Author != nil {
+					b.WriteString(" (replying to @")
+					b.WriteString(reply.ParentPost.Author.Username)
+					b.WriteString(")")
+				}
+			}
+			b.WriteString("\n\n")
+		}
+		b.WriteString(app.apiMarkdown(reply.Content))
+		if !strings.HasSuffix(reply.Content, "\n") {
+			b.WriteByte('\n')
+		}
+	}
+
+	return b.String()
+}
+
 func writeFrontmatterStart(b *strings.Builder) {
 	b.WriteString("---\n")
 }

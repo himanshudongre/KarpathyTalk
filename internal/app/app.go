@@ -55,6 +55,7 @@ func (app *App) Handler() http.Handler {
 	mux.HandleFunc("POST /posts", app.requireAuth(app.handleCreatePost))
 	mux.HandleFunc("GET /posts/{id}", app.handleViewPost)
 	mux.HandleFunc("GET /posts/{id}/md", app.handlePostMarkdown)
+	mux.HandleFunc("GET /posts/{id}/thread.md", app.handlePostThreadMarkdown)
 	mux.HandleFunc("GET /posts/{id}/edit", app.requireAuth(app.handleEditPostForm))
 	mux.HandleFunc("POST /posts/{id}/edit", app.requireAuth(app.handleEditPost))
 	mux.HandleFunc("GET /posts/{id}/revisions", app.handlePostRevisions)
